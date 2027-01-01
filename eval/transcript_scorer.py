@@ -27,6 +27,11 @@ UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 EXACT_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
+def is_offload_tier_model(model: str) -> bool:
+    m = (model or "").lower()
+    return any(tok in m for tok in ("flash", "lite", "helium", "hydrogen", "haiku"))
+
+
 # Rate schedule ($ per 1M tokens: uncached_input, cache_read, output)
 def rates_for_model(model: str) -> tuple[float, float, float]:
     m = (model or "").lower()
@@ -158,6 +163,10 @@ def score_conversation_tree(
         "cache_read_tokens": 0,
         "output_tokens": 0,
         "estimated_cost_usd": 0.0,
+        "primary_tier_output_tokens": 0,
+        "primary_tier_cost_usd": 0.0,
+        "offload_tier_output_tokens": 0,
+        "offload_tier_cost_usd": 0.0,
     }
     by_model: dict[str, dict[str, Any]] = defaultdict(
         lambda: {"steps": 0, "uncached_input": 0, "cache_read": 0, "output": 0, "cost_usd": 0.0}
@@ -196,6 +205,12 @@ def score_conversation_tree(
                 totals["cache_read_tokens"] += cr_tok
                 totals["output_tokens"] += out_tok
                 totals["estimated_cost_usd"] += step_cost
+                if is_offload_tier_model(model):
+                    totals["offload_tier_output_tokens"] += out_tok
+                    totals["offload_tier_cost_usd"] += step_cost
+                else:
+                    totals["primary_tier_output_tokens"] += out_tok
+                    totals["primary_tier_cost_usd"] += step_cost
 
                 m = by_model[model]
                 m["steps"] += 1
@@ -224,6 +239,10 @@ def score_conversation_tree(
         "cache_read_tokens": totals["cache_read_tokens"],
         "cache_hit_pct": round(hit_pct, 2),
         "output_tokens": totals["output_tokens"],
+        "primary_tier_output_tokens": totals["primary_tier_output_tokens"],
+        "primary_tier_cost_usd": round(totals["primary_tier_cost_usd"], 4),
+        "offload_tier_output_tokens": totals["offload_tier_output_tokens"],
+        "offload_tier_cost_usd": round(totals["offload_tier_cost_usd"], 4),
         "estimated_cost_usd": round(totals["estimated_cost_usd"], 4),
         "wall_seconds": round(duration_s, 1),
         "by_model": dict(sorted(by_model.items())),

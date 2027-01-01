@@ -591,23 +591,24 @@ def seed_isolated_home(
             overlay["activePreset"] = edk_preset
         if available_models:
             lowered = " ".join(m.lower() for m in available_models)
-            if "hydrogen" in lowered and "helium" not in lowered:
-                # Direct Gemini API key mode (`GEMINI_API_KEY`) serves Hydrogen/Neon/Carbon
-                # but not Helium; remap Helium pool slots to Hydrogen so subagents never 404.
+            if "helium" not in lowered:
+                # Direct Gemini API key mode (`GEMINI_API_KEY`) does not serve Helium (and
+                # enterprise/proxy policies often restrict Hydrogen), whereas portable `flash`
+                # resolves to the active Gemini Flash endpoint (`gemini-3.8-flash-medium`).
                 overlay["presets"] = {
                     "balanced": {
-                        "fast": "Gemini Hydrogen (Medium)",
-                        "ui": "Gemini Hydrogen (Medium)",
+                        "fast": "flash",
+                        "ui": "flash",
                     },
                     "saver": {
-                        "fast": "Gemini Hydrogen (Medium)",
-                        "ui": "Gemini Hydrogen (Medium)",
-                        "pro": "Gemini Hydrogen (High)",
-                        "max": "Gemini Hydrogen (XHigh)",
+                        "fast": "flash",
+                        "ui": "flash",
+                        "pro": "flash",
+                        "max": "Gemini Neon (Medium)",
                     },
                     "frontier": {
-                        "fast": "Gemini Hydrogen (High)",
-                        "ui": "Gemini Hydrogen (Medium)",
+                        "fast": "flash",
+                        "ui": "flash",
                     },
                 }
         if overlay:

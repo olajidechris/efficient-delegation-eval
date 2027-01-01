@@ -437,9 +437,9 @@ class TestSandboxAndGraderIsolation(unittest.TestCase):
                 json.loads((default_home / ".gemini" / "antigravity-cli" / "settings.json").read_text(encoding="utf-8")),
                 {"modelProvider": "gemini"},
             )
-            # Direct API-key mode (Hydrogen without Helium) adapts Helium slots in delegation-kit HOME
+            # Direct API-key mode (without Helium) adapts Helium slots to portable `flash` in delegation-kit HOME
             edk_overlay = json.loads((edk_home / ".gemini" / "edk-models.json").read_text(encoding="utf-8"))
-            self.assertEqual(edk_overlay["presets"]["balanced"]["fast"], "Gemini Hydrogen (Medium)")
+            self.assertEqual(edk_overlay["presets"]["balanced"]["fast"], "flash")
 
             default_plugins = sandbox.verify_isolated_plugins(agy_bin, default_home, arm="default")
             edk_plugins = sandbox.verify_isolated_plugins(agy_bin, edk_home, arm="delegation-kit")

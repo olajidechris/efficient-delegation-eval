@@ -671,6 +671,24 @@ def _load_result_records(target_dir: Path) -> list[dict[str, Any]]:
     return records
 
 
+def _primary_cost_from_telemetry(t: dict[str, Any]) -> float | None:
+    if not t:
+        return None
+    if "primary_tier_cost_usd" in t:
+        return float(t["primary_tier_cost_usd"])
+    by_m = t.get("by_model") or {}
+    if not by_m:
+        return None
+    return round(
+        sum(
+            float(v.get("cost_usd", 0.0))
+            for k, v in by_m.items()
+            if not transcript_scorer.is_offload_tier_model(k)
+        ),
+        4,
+    )
+
+
 def render_comparison(results_subdir: Path | None = None) -> int:
     target_dir = results_subdir
     if target_dir is None:
@@ -710,13 +728,14 @@ def render_comparison(results_subdir: Path | None = None) -> int:
         )
         if has_bundled_cats:
             print(
-                "| Arm | Quality | Security | Concurrency | Reliability | Uncached In | Cache Hit | Output Tok | Est. Cost | Q / $ | Subagents | Wall (s) |\n"
-                "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+                "| Arm | Quality | Security | Concurrency | Reliability | Uncached In | Cache Hit | Output Tok | Primary $ | Total $ | Q / $ | Subagents | Wall (s) |\n"
+                "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
             )
             for r in task_records:
                 q = r.get("quality")
                 cats = q["by_category"] if q else {}
                 t = r.get("telemetry") or {}
+                pcost = _primary_cost_from_telemetry(t)
                 q_str = f"**{q['score']}/{q['max_score']} ({q['pct']}%)**" if q else ("ERR" if r.get("error") else "—")
                 sec = f"{cats.get('security', {}).get('earned', 0)}/{cats.get('security', {}).get('max', 0)}" if q else "—"
                 con = f"{cats.get('concurrency', {}).get('earned', 0)}/{cats.get('concurrency', {}).get('max', 0)}" if q else "—"
@@ -724,23 +743,25 @@ def render_comparison(results_subdir: Path | None = None) -> int:
                 unc = f"{t['uncached_input_tokens']:,}" if t else "—"
                 hit = f"{t['cache_hit_pct']}%" if t else "—"
                 out = f"{t['output_tokens']:,}" if t else "—"
+                p_str = f"${pcost:.3f}" if pcost is not None else "—"
                 cost = f"${t['estimated_cost_usd']:.3f}" if t else "—"
                 qpd = f"{r['quality_per_dollar']:.1f}" if r.get("quality_per_dollar") else "—"
                 subs = str(t["subagent_conversations"]) if t else "—"
                 wall = f"{t['wall_seconds']}s" if t else "—"
                 print(
                     f"| `{r['arm']}` | {q_str} | {sec} | {con} | {rel} | "
-                    f"{unc} | {hit} | {out} | {cost} | {qpd} | {subs} | {wall} |"
+                    f"{unc} | {hit} | {out} | {p_str} | {cost} | {qpd} | {subs} | {wall} |"
                 )
         elif has_web_cats:
             print(
-                "| Arm | Quality | Security | HTML/ARIA | Tailwind UI | State/Hyg | Uncached In | Cache Hit | Output Tok | Est. Cost | Q / $ | Subagents | Wall (s) |\n"
-                "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+                "| Arm | Quality | Security | HTML/ARIA | Tailwind UI | State/Hyg | Uncached In | Cache Hit | Output Tok | Primary $ | Total $ | Q / $ | Subagents | Wall (s) |\n"
+                "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
             )
             for r in task_records:
                 q = r.get("quality")
                 cats = q["by_category"] if q else {}
                 t = r.get("telemetry") or {}
+                pcost = _primary_cost_from_telemetry(t)
                 q_str = f"**{q['score']}/{q['max_score']} ({q['pct']}%)**" if q else ("ERR" if r.get("error") else "—")
                 sec = f"{cats.get('security', {}).get('earned', 0)}/{cats.get('security', {}).get('max', 0)}" if q else "—"
                 a11y = f"{cats.get('a11y_html', {}).get('earned', 0)}/{cats.get('a11y_html', {}).get('max', 0)}" if q else "—"
@@ -749,23 +770,25 @@ def render_comparison(results_subdir: Path | None = None) -> int:
                 unc = f"{t['uncached_input_tokens']:,}" if t else "—"
                 hit = f"{t['cache_hit_pct']}%" if t else "—"
                 out = f"{t['output_tokens']:,}" if t else "—"
+                p_str = f"${pcost:.3f}" if pcost is not None else "—"
                 cost = f"${t['estimated_cost_usd']:.3f}" if t else "—"
                 qpd = f"{r['quality_per_dollar']:.1f}" if r.get("quality_per_dollar") else "—"
                 subs = str(t["subagent_conversations"]) if t else "—"
                 wall = f"{t['wall_seconds']}s" if t else "—"
                 print(
                     f"| `{r['arm']}` | {q_str} | {sec} | {a11y} | {tw} | {st} | "
-                    f"{unc} | {hit} | {out} | {cost} | {qpd} | {subs} | {wall} |"
+                    f"{unc} | {hit} | {out} | {p_str} | {cost} | {qpd} | {subs} | {wall} |"
                 )
         else:
             print(
-                "| Arm | Quality | F2P | P2P | Hygiene | Uncached In | Cache Hit | Output Tok | Est. Cost | Q / $ | Subagents | Wall (s) |\n"
-                "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+                "| Arm | Quality | F2P | P2P | Hygiene | Uncached In | Cache Hit | Output Tok | Primary $ | Total $ | Q / $ | Subagents | Wall (s) |\n"
+                "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
             )
             for r in task_records:
                 q = r.get("quality")
                 cats = q["by_category"] if q else {}
                 t = r.get("telemetry") or {}
+                pcost = _primary_cost_from_telemetry(t)
                 q_str = f"**{q['score']}/{q['max_score']} ({q['pct']}%)**" if q else ("ERR" if r.get("error") else "—")
                 f2p = f"{cats.get('fail_to_pass', {}).get('earned', 0)}/{cats.get('fail_to_pass', {}).get('max', 0)}" if q else "—"
                 p2p = f"{cats.get('pass_to_pass', {}).get('earned', 0)}/{cats.get('pass_to_pass', {}).get('max', 0)}" if q else "—"
@@ -773,20 +796,21 @@ def render_comparison(results_subdir: Path | None = None) -> int:
                 unc = f"{t['uncached_input_tokens']:,}" if t else "—"
                 hit = f"{t['cache_hit_pct']}%" if t else "—"
                 out = f"{t['output_tokens']:,}" if t else "—"
+                p_str = f"${pcost:.3f}" if pcost is not None else "—"
                 cost = f"${t['estimated_cost_usd']:.3f}" if t else "—"
                 qpd = f"{r['quality_per_dollar']:.1f}" if r.get("quality_per_dollar") else "—"
                 subs = str(t["subagent_conversations"]) if t else "—"
                 wall = f"{t['wall_seconds']}s" if t else "—"
                 print(
                     f"| `{r['arm']}` | {q_str} | {f2p} | {p2p} | {hyg} | "
-                    f"{unc} | {hit} | {out} | {cost} | {qpd} | {subs} | {wall} |"
+                    f"{unc} | {hit} | {out} | {p_str} | {cost} | {qpd} | {subs} | {wall} |"
                 )
 
     if len(by_task) > 1:
         print("\n### Aggregate Across Tasks\n")
         print(
-            "| Arm | Tasks | Mean Quality | Total Uncached In | Total Output Tok | Total Cost | Mean Q / $ | Mean Subagents | Mean Wall (s) |\n"
-            "|---|---:|---:|---:|---:|---:|---:|---:|---:|"
+            "| Arm | Tasks | Mean Quality | Total Uncached In | Total Output Tok | Primary Tier $ | Total Cost | Mean Q / $ | Mean Subagents | Mean Wall (s) |\n"
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
         )
         by_arm: dict[str, list[dict[str, Any]]] = defaultdict(list)
         for r in records:
@@ -798,6 +822,7 @@ def render_comparison(results_subdir: Path | None = None) -> int:
             mean_q = f"**{sum(q_pcts) / len(q_pcts):.1f}%**" if q_pcts else "—"
             tot_unc = sum(t["uncached_input_tokens"] for t in t_recs)
             tot_out = sum(t["output_tokens"] for t in t_recs)
+            tot_pcost = sum((_primary_cost_from_telemetry(t) or 0.0) for t in t_recs)
             tot_cost = sum(t["estimated_cost_usd"] for t in t_recs)
             mean_qpd = (
                 f"{(sum(q_pcts) / len(q_pcts)) / (tot_cost / len(t_recs)):.1f}"
@@ -808,15 +833,11 @@ def render_comparison(results_subdir: Path | None = None) -> int:
             mean_wall = f"{sum(t['wall_seconds'] for t in t_recs) / len(t_recs):.1f}s" if t_recs else "—"
             print(
                 f"| `{arm}` | {len(arm_recs)} | {mean_q} | "
-                f"{tot_unc:,} if t_recs else '—' | "
-                if False
-                else (
-                    f"| `{arm}` | {len(arm_recs)} | {mean_q} | "
-                    f"{f'{tot_unc:,}' if t_recs else '—'} | "
-                    f"{f'{tot_out:,}' if t_recs else '—'} | "
-                    f"{f'${tot_cost:.3f}' if t_recs else '—'} | "
-                    f"{mean_qpd} | {mean_subs} | {mean_wall} |"
-                )
+                f"{f'{tot_unc:,}' if t_recs else '—'} | "
+                f"{f'{tot_out:,}' if t_recs else '—'} | "
+                f"{f'${tot_pcost:.3f}' if t_recs else '—'} | "
+                f"{f'${tot_cost:.3f}' if t_recs else '—'} | "
+                f"{mean_qpd} | {mean_subs} | {mean_wall} |"
             )
     return 0
 
