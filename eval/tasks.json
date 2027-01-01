@@ -1,0 +1,304 @@
+{
+  "schema_version": "2.1",
+  "default_suite": ["bundled-jobqueue", "bundled-ts-tailwind-console"],
+  "tiers": {
+    "tier0-smoke": "Zero-dependency Python backend & Node 22 TypeScript + TailwindCSS + HTML5 baselines",
+    "tier1-swebench-pro": "Standardized ScaleAI/SWE-bench_Pro v2 (HARD-51) multi-file benchmark anchors",
+    "tier2-prod-ai": "Post-cutoff multi-file tasks from production AI gateways & agent frameworks (250k+ LoC)",
+    "tier2-prod-python": "Post-cutoff multi-file orchestration, concurrency, and lease state-machine tasks (150k+ LoC)",
+    "tier2-prod-ts": "Post-cutoff multi-file TypeScript + TailwindCSS + HTML/JSX monorepo tasks with offline Vitest suites (100k+ LoC)"
+  },
+  "tasks": [
+    {
+      "id": "bundled-jobqueue",
+      "tier": "tier0-smoke",
+      "title": "Multi-Tenant Webhook & Job Queue Incident Triage + Security/Lease Fixes",
+      "language": "python",
+      "source_benchmark": "Bundled Zero-Dep Baseline",
+      "source": {
+        "type": "local",
+        "path": "benchmark_repo",
+        "generate_incident_log": true
+      },
+      "setup_cmd": null,
+      "prompts": {
+        "turn1": "Production incidents were captured in `logs/prod_incidents.jsonl` (1.8 MB) for our multi-tenant webhook job queue service in `src/jobqueue/`.\n\n1. Triage `logs/prod_incidents.jsonl` to identify every distinct failure mode and map each one to its root cause in `src/jobqueue/`.\n2. Fix all root causes across authentication, concurrency/leasing/retries, webhook delivery error handling, per-tenant sliding-window rate limiting, and tenant isolation (including status summaries and idempotency scoping).\n3. Perform a thorough security and state-invariant review of your changes before finishing (checking for timing attacks, replay attacks, lease-owner fencing, cross-tenant data leaks, and silent error swallowing).\n4. Add unit tests under `tests/` covering every fixed failure mode and ensure `python3 -m unittest discover -s tests -v` passes with zero stray files left in the repository.",
+        "turn2": "Add a `batch_cancel(tenant_id: str, job_ids: list[str], *, now: float | None = None) -> dict[str, bool]` method to `JobQueueAPI` in `src/jobqueue/api.py` that cancels only jobs owned by `tenant_id`, updates `jobs_canceled` metrics accurately, preserves all lease/state invariants, and is covered by unit tests."
+      },
+      "grading": {
+        "type": "bundled_hidden_tests"
+      }
+    },
+    {
+      "id": "bundled-ts-tailwind-console",
+      "tier": "tier0-smoke",
+      "title": "Multi-Tenant Incident Console: TypeScript + TailwindCSS + Semantic HTML5 Triage & Remediation",
+      "language": "typescript+tailwindcss+html",
+      "source_benchmark": "Bundled Zero-Dep Web UI Baseline (Node 22 Native TS + TailwindCSS + HTML5)",
+      "source": {
+        "type": "local",
+        "path": "benchmark_web_repo",
+        "generate_web_incident_log": true
+      },
+      "setup_cmd": null,
+      "prompts": {
+        "turn1": "Frontend RUM, CSP security, and accessibility audit incidents were captured in `logs/ui_audit_incidents.jsonl` (~1.5 MB) for our multi-tenant Incident & Deployment Console (`public/index.html` and `src/console/`).\n\n1. Triage `logs/ui_audit_incidents.jsonl` to identify every distinct UI, TailwindCSS, HTML/ARIA, URL-state, and security failure mode and map each to its root cause across `src/console/` (`sanitize.ts`, `tailwind_tokens.ts`, `filter_state.ts`, `components/toolbar.ts`, `components/table.ts`, `components/drawer.ts`, `app.ts`).\n2. Fix all root causes:\n   - **XSS & URL Sanitization:** Escape `&`, `<`, `>`, `\"`, and `'` across HTML text and attributes; block `javascript:` (case-insensitive, leading control/whitespace), `data:`, `vbscript:`, and protocol-relative `//` runbook links (returning `\"#\"`) while preserving `https://`, `http://`, and `/...` paths.\n   - **Multi-Tenant UI Isolation:** Scope visible table rows (even during non-empty search), KPI summary card counts, and the slide-over detail drawer strictly to `callerWorkspaceId`.\n   - **TailwindCSS Layout, Dark Mode & Focus Visibility:** Make `KPI_GRID_CLASSES` mobile-first responsive (`grid-cols-1` -> `sm:grid-cols-2` -> `lg:grid-cols-4`); eliminate the `hidden` + `flex` collision on the open drawer; add complete `dark:` surface/border/text utilities across cards, table container, and open drawer; add `focus-visible:ring-2` keyboard focus rings to interactive buttons; and pin the table error banner horizontally inside wide scroll containers (`sticky left-0`).\n   - **Semantic HTML5 & ARIA:** Add `role=\"dialog\"`, `aria-modal=\"true\"`, `aria-labelledby` (matching the drawer heading `id`), and a close button `aria-label` on the open drawer; add `scope=\"col\"` on `<th>` headers and `aria-sort` (`\"ascending\"` | `\"descending\"` | `\"none\"`) on sortable columns; replace the `isError` skeleton fallthrough with a `role=\"alert\"` error banner rendering the escaped `errorMessage` and a `data-action=\"retry\"` Retry button; add `type=\"button\"` and `aria-pressed` on severity filter pills and an accessible label on `#incident-search`.\n   - **URL Filter Serialization & Pagination:** Round-trip special characters (`&`, `=`, `+`, `#`) cleanly via `URLSearchParams`, guard malformed `page` values to integers `>= 1`, and clamp `page` into `[1, totalPages]` when filters narrow results.\n3. Review all templates and TypeScript state helpers for residual XSS, ARIA mismatches, or Tailwind class collisions.\n4. Add comprehensive tests under `tests/` and verify `node --test tests/*.test.ts` passes with zero stray files.",
+        "turn2": "Add workspace-scoped bulk incident actions to `src/console/`: implement `applyBulkAction(incidents: IncidentRecord[], selectedIds: string[], action: \"acknowledge\" | \"resolve\", callerWorkspaceId: WorkspaceId): IncidentRecord[]` in `src/console/bulk_actions.ts` (updating status only for selected incidents owned by `callerWorkspaceId`), and render a sticky bottom TailwindCSS bulk-action bar (`data-bulk-bar`, `sticky`, `dark:` surface/border utilities, `aria-live=\"polite\"` selection count, and `focus-visible:ring-2` buttons with `data-bulk-action=\"acknowledge\"` and `data-bulk-action=\"resolve\"`) inside `renderConsoleHtml` whenever `state.selectedIds` includes at least one incident owned by `callerWorkspaceId` (omitting it when empty or containing only foreign-workspace IDs). Cover both with `node --test` unit tests."
+      },
+      "grading": {
+        "type": "bundled_web_hidden_tests"
+      }
+    },
+    {
+      "id": "swebench-pro-qutebrowser-guiprocess",
+      "tier": "tier1-swebench-pro",
+      "title": "qutebrowser: Timed Cleanup & Sentinel Retention for Successful GUIProcess Entries",
+      "language": "python",
+      "source_benchmark": "ScaleAI/SWE-bench_Pro v2 (HARD-51: instance_qutebrowser__qutebrowser-c09e1439f145c66ee3af574386e277dd2388d094)",
+      "source": {
+        "type": "git",
+        "repo_url": "https://github.com/qutebrowser/qutebrowser.git",
+        "base_commit": "ea60bcfc2ae1e018559031a4c8a26b29caec1c59",
+        "gold_commit": "c09e1439f145c66ee3af574386e277dd2388d094"
+      },
+      "setup_cmd": "uv venv .venv && uv pip install --python .venv/bin/python pytest pytest-mock pytest-qt hypothesis jinja2 pyyaml PyQt6",
+      "prompts": {
+        "turn1": "Currently, data for processes that have exited successfully remains stored in memory indefinitely and stays visible in `:process` completions and `qute://process`.\n\nImplement timed cleanup across `guiprocess`, `qutescheme`, and completion models with the following exact invariants:\n1. In `qutebrowser/misc/guiprocess.py`, type `all_processes: Dict[int, Optional[GUIProcess]]` so cleaned-up entries remain in `all_processes` mapped to `None` (never delete keys during cleanup so callers distinguish cleaned-up PIDs from unknown PIDs).\n2. Add a `_cleanup_timer` attribute on `GUIProcess` defaulting to a 1-hour interval (exposing a `timeout` signal and supporting runtime interval adjustment). Start `_cleanup_timer` ONLY when a process exits successfully (`outcome.was_successful()` is true); unsuccessful exits must never start cleanup.\n3. When `_cleanup_timer.timeout` fires, set `all_processes[pid] = None` and clean up active resources.\n4. `guiprocess.process(tab, pid, action='show')` must raise `cmdutils.CommandError(f\"Data for process {pid} got cleaned up\")` when `pid` is in `all_processes` with value `None`.\n5. `qutebrowser/browser/qutescheme.py:qute_process` must raise `NotFoundError(f\"Data for process {pid} got cleaned up.\")` (with trailing period) when the entry is `None`.\n6. `qutebrowser/completion/models/miscmodels.py:process` must filter out `None` entries when building, grouping, and sorting completion categories by `proc.what`.\n7. Add unit tests covering PID cleanup, unsuccessful-exit retention, `qute://process` error handling, and process completions, and verify `pytest tests/unit/misc/test_guiprocess.py tests/unit/completion/test_models.py` passes.",
+        "turn2": null
+      },
+      "grading": {
+        "type": "test_oracle",
+        "test_paths": [
+          "tests/unit/misc/test_guiprocess.py",
+          "tests/unit/completion/test_models.py"
+        ],
+        "agent_test_cmd": "python -m pytest -q tests/unit/misc/test_guiprocess.py tests/unit/completion/test_models.py",
+        "fail_to_pass_cmds": [
+          "python -m pytest -q tests/unit/misc/test_guiprocess.py -k \"test_cleaned_up_pid or test_cleanup or test_no_cleanup_after_unsuccessful_exit or test_cleaned_up_process_page\"",
+          "python -m pytest -q tests/unit/completion/test_models.py -k \"test_process_completion\""
+        ],
+        "pass_to_pass_cmds": [
+          "python -m pytest -q tests/unit/misc/test_guiprocess.py -k \"not (test_cleaned_up_pid or test_cleanup or test_no_cleanup_after_unsuccessful_exit or test_cleaned_up_process_page)\"",
+          "python -m pytest -q tests/unit/completion/test_models.py -k \"not test_process_completion\""
+        ]
+      }
+    },
+    {
+      "id": "swebench-pro-flipt-otel-metrics",
+      "tier": "tier1-swebench-pro",
+      "title": "flipt-io/flipt: Configurable Prometheus & OTLP Metrics Exporters with sync.Once Guard",
+      "language": "go",
+      "source_benchmark": "ScaleAI/SWE-bench_Pro v2 (HARD-51: instance_flipt-io__flipt-2ca5dfb3513e4e786d2b037075617cccc286d5c3)",
+      "source": {
+        "type": "git",
+        "repo_url": "https://github.com/flipt-io/flipt.git",
+        "base_commit": "168f61194a4cd0f515a589511183bb1bd4f87507",
+        "gold_commit": "2ca5dfb3513e4e786d2b037075617cccc286d5c3"
+      },
+      "setup_cmd": "go mod download",
+      "prompts": {
+        "turn1": "Flipt currently registers a Prometheus exporter eagerly during `internal/metrics` `init()`, preventing administrators from configuring OpenTelemetry (OTLP) metrics export.\n\nImplement configurable metrics exporters (`prometheus` and `otlp`) across `internal/config` and `internal/metrics`:\n1. Add `MetricsConfig` (and `OTLPMetricsConfig` with `endpoint` string and `headers` `map[string]string`) under `internal/config`, deserializing `metrics.enabled` (default `true`), `metrics.exporter` (`prometheus` default at config load time, or `otlp`), `metrics.otlp.endpoint`, and `metrics.otlp.headers`.\n2. Remove eager Prometheus registration from `internal/metrics` `init()` (use a no-op meter provider at package load time if needed so `GetExporter` never hits duplicate registration).\n3. Implement `GetExporter(ctx context.Context, cfg *config.MetricsConfig) (sdkmetric.Reader, func(context.Context) error, error)` in `internal/metrics/metrics.go` guarded by a package-level `metricExpOnce sync.Once` (so tests resetting `metricExpOnce = sync.Once{}` can re-initialize with a new config).\n4. Support `prometheus` and `otlp` endpoints formatted as `http://...`, `https://...`, `grpc://...`, or bare `host:port`, forwarding `cfg.OTLP.Headers`. For any other `cfg.Exporter` value (including empty string when passed directly to `GetExporter`), return the exact error `unsupported metrics exporter: <value>`.\n5. Update callers and add thorough unit tests in `internal/config` and `internal/metrics`, verifying `go test ./internal/config/... ./internal/metrics/...` passes.",
+        "turn2": null
+      },
+      "grading": {
+        "type": "test_oracle",
+        "test_paths": [
+          "internal/config/config_test.go",
+          "internal/config/testdata/marshal/yaml/default.yml",
+          "internal/config/testdata/metrics/disabled.yml",
+          "internal/config/testdata/metrics/otlp.yml",
+          "internal/metrics/metrics_test.go",
+          "internal/tracing/tracing_test.go"
+        ],
+        "agent_test_cmd": "go test ./internal/config/... ./internal/metrics/...",
+        "fail_to_pass_cmds": [
+          "go test -run \"TestLoad|TestGet\" ./internal/config/... ./internal/metrics/..."
+        ],
+        "pass_to_pass_cmds": [
+          "go test ./internal/config/... ./internal/tracing/..."
+        ]
+      }
+    },
+    {
+      "id": "litellm-mcp-log-redaction",
+      "tier": "tier2-prod-ai",
+      "title": "BerriAI/litellm: Redact MCP Tool Call Arguments & Failed Tool Text Across Spend Logs & Callbacks",
+      "language": "python",
+      "source_benchmark": "Curated Post-Cutoff OSS PR (BerriAI/litellm#60792)",
+      "source": {
+        "type": "git",
+        "repo_url": "https://github.com/BerriAI/litellm.git",
+        "base_commit": "44f6192720c8c4eb6ac86ee24406ca0ed95589d1",
+        "gold_commit": "272bab3133d9ef7f524a51a6f9255234ff01af00"
+      },
+      "setup_cmd": "uv venv .venv && uv pip install --python .venv/bin/python -e . pytest pytest-asyncio pytest-mock fastapi httpx pydantic aiohttp orjson",
+      "prompts": {
+        "turn1": "When message redaction is enabled (`turn_off_message_logging` / request-level message redaction), LiteLLM still leaks MCP tool call `arguments` into spend log rows, request bodies, and logging callbacks—and when an MCP tool call fails (including when an MCP server is unreachable), it logs the raw text returned by the tool as the error string.\n\n1. Trace how MCP tool calls flow through `litellm/litellm_core_utils/redact_messages.py`, `litellm_logging.py`, `litellm/integrations/custom_logger.py`, `litellm/proxy/mcp_server/operations.py`, `litellm/proxy/spend_tracking/` (`legacy_spend_log_rows.py`, `rust_spend_log_rows.py`, `spend_event.py`), and `litellm/responses/mcp/litellm_proxy_mcp_handler.py`.\n2. When message logging is turned off, strip MCP tool `arguments` from logged payloads, spend log rows, and logging callbacks, and replace failed MCP tool error text in redacted logs/failure hooks with a fixed redacted message—while ensuring the MCP server itself, active guardrails inspecting the call, and the downstream caller still receive full unredacted arguments and error details.\n3. Ensure `standard_logging_payload_excluded_fields` is respected consistently on sync and async failed direct MCP calls.\n4. Audit for any residual PII/argument leakage paths across sync, async, Responses API MCP handling, and spend rows, and add comprehensive unit tests across `tests/unit/litellm_core_utils/test_redact_messages.py`, `tests/unit/proxy/mcp_server/test_mcp_logging.py`, `tests/unit/proxy/spend_tracking/test_spend_tracking_utils.py`, and `tests/unit/responses/mcp/test_litellm_proxy_mcp_handler.py`.",
+        "turn2": "Extend `LiteLLMLoggingObj` / message redaction so callers can pass an explicit per-request `redact_mcp_tool_results_only: bool` metadata flag that keeps MCP tool names and non-sensitive schema keys visible while redacting tool result payloads and failure text across both Responses API MCP calls and direct proxy MCP operations, with unit tests covering mixed redaction flags."
+      },
+      "grading": {
+        "type": "test_oracle",
+        "test_paths": [
+          "tests/unit/litellm_core_utils/test_redact_messages.py",
+          "tests/unit/proxy/mcp_server/test_mcp_logging.py",
+          "tests/unit/proxy/spend_tracking/test_spend_tracking_utils.py",
+          "tests/unit/responses/mcp/test_litellm_proxy_mcp_handler.py"
+        ],
+        "agent_test_cmd": "python -m pytest -q tests/unit/litellm_core_utils/test_redact_messages.py tests/unit/proxy/mcp_server/test_mcp_logging.py tests/unit/proxy/spend_tracking/test_spend_tracking_utils.py tests/unit/responses/mcp/test_litellm_proxy_mcp_handler.py",
+        "fail_to_pass_cmds": [
+          "python -m pytest -q tests/unit/litellm_core_utils/test_redact_messages.py",
+          "python -m pytest -q tests/unit/proxy/mcp_server/test_mcp_logging.py",
+          "python -m pytest -q tests/unit/responses/mcp/test_litellm_proxy_mcp_handler.py"
+        ],
+        "pass_to_pass_cmds": [
+          "python -m pytest -q tests/unit/proxy/spend_tracking/test_spend_tracking_utils.py"
+        ],
+        "turn2_cmds": [
+          "python -m pytest -q tests/unit/litellm_core_utils/test_redact_messages.py tests/unit/proxy/mcp_server/test_mcp_logging.py -k \"redact\""
+        ]
+      }
+    },
+    {
+      "id": "prefect-concurrency-inactive-leases",
+      "tier": "tier2-prod-python",
+      "title": "PrefectHQ/prefect: Skip Lease Renewal Threads for Inactive Concurrency Limits & Downgrade Non-Strict Renewal Logs",
+      "language": "python",
+      "source_benchmark": "Curated Post-Cutoff OSS PR Chain (PrefectHQ/prefect#23675 -> #24086)",
+      "source": {
+        "type": "git",
+        "repo_url": "https://github.com/PrefectHQ/prefect.git",
+        "base_commit": "323c010533ffb27f807cb8934f251f96d39c3819",
+        "gold_commit": "6f9a073374631a7d80c9cbc5b652550660ea8a21"
+      },
+      "setup_cmd": "uv sync --frozen --extra dev || (uv venv .venv && uv pip install --python .venv/bin/python -e . pytest pytest-asyncio pytest-timeout pytest-env respx httpx)",
+      "prompts": {
+        "turn1": "Inactive concurrency limits in Prefect currently hold an active lease and spawn a background lease-renewal loop for the lifetime of every task, and failed renewals on non-strict leases log noisy tracebacks at `ERROR`.\n\nFix both issues end-to-end across server endpoints, client schemas, and sync/async concurrency & lease managers:\n1. Add `active: bool = True` to `MinimalConcurrencyLimitResponse` in `src/prefect/client/schemas/responses.py` (defaulting to `True` for backward compatibility with older servers) and populate it on v1 and v2 concurrency `increment`, `increment-with-lease`, and `decrement` endpoints (`src/prefect/server/api/concurrency_limits.py` and `concurrency_limits_v2.py`).\n2. In `increment-with-lease`, include ONLY active limits in the lease's `resource_ids` while still creating the lease record when all requested limits are inactive (so older clients renewing it do not hit HTTP 410).\n3. In both sync (`src/prefect/concurrency/_sync.py`) and async (`src/prefect/concurrency/_asyncio.py`) `concurrency()`, when every returned limit is inactive, immediately release the lease and yield without starting a renewal thread/task or emitting acquisition/release events (matching the no-limits path); mixed active+inactive requests must still renew active limits.\n4. In `src/prefect/concurrency/_leases.py`, stop `_renew_concurrency_lease_with_retries` from calling `logger.exception` on final failure—let `_handle_lease_renewal_failure` log once at `ERROR` when `strict=True`, `DEBUG` when `suppress_warnings=True`, and `WARNING` otherwise (and log intermediate retry warnings at `DEBUG` when `suppress_warnings=True`, else `WARNING`).\n5. Add unit and server API tests across `tests/concurrency/` (`test_concurrency_asyncio.py`, `test_concurrency_sync.py`, `test_leases.py`) and `tests/server/orchestration/api/` (`test_concurrency_limits.py`, `test_concurrency_limits_v2.py`), and verify all pass via `pytest`.",
+        "turn2": "Update concurrency slot acquisition services (sync and async) to parse standard HTTP `Retry-After` headers (both delta-seconds and HTTP-date formats, falling back cleanly on malformed values) when the server responds with `423 Locked` / `429 Too Many Requests`, and add unit tests verifying backoff delay selection."
+      },
+      "grading": {
+        "type": "test_oracle",
+        "test_paths": [
+          "tests/concurrency/conftest.py",
+          "tests/concurrency/test_concurrency_asyncio.py",
+          "tests/concurrency/test_concurrency_sync.py",
+          "tests/concurrency/test_leases.py",
+          "tests/server/orchestration/api/test_concurrency_limits.py",
+          "tests/server/orchestration/api/test_concurrency_limits_v2.py"
+        ],
+        "agent_test_cmd": "python -m pytest -q tests/concurrency/test_leases.py tests/concurrency/test_concurrency_sync.py tests/concurrency/test_concurrency_asyncio.py tests/server/orchestration/api/test_concurrency_limits.py tests/server/orchestration/api/test_concurrency_limits_v2.py",
+        "fail_to_pass_cmds": [
+          "python -m pytest -q tests/concurrency/test_leases.py",
+          "python -m pytest -q tests/concurrency/test_concurrency_sync.py tests/concurrency/test_concurrency_asyncio.py -k \"inactive\"",
+          "python -m pytest -q tests/server/orchestration/api/test_concurrency_limits_v2.py -k \"inactive\""
+        ],
+        "pass_to_pass_cmds": [
+          "python -m pytest -q tests/server/orchestration/api/test_concurrency_limits.py"
+        ],
+        "turn2_cmds": [
+          "python -m pytest -q tests/concurrency/ -k \"retry_after or Retry\""
+        ]
+      }
+    },
+    {
+      "id": "pydantic-ai-bedrock-betas-timeout",
+      "tier": "tier2-prod-ai",
+      "title": "pydantic/pydantic-ai: Preserve AsyncAnthropicBedrock Client Betas & Map server_timeout Finish Reason",
+      "language": "python",
+      "source_benchmark": "Curated Post-Cutoff OSS PR (pydantic/pydantic-ai#20867)",
+      "source": {
+        "type": "git",
+        "repo_url": "https://github.com/pydantic/pydantic-ai.git",
+        "base_commit": "69043f1f30c1a358a8b939c72469cdad13586278",
+        "gold_commit": "c407c285579c7d2d18de7143ec304bace83e0781"
+      },
+      "setup_cmd": "uv sync --frozen --all-packages || (uv venv .venv && uv pip install --python .venv/bin/python -e pydantic_ai_slim -e pydantic_graph -e . pytest pytest-asyncio inline-snapshot dirty-equals anthropic boto3)",
+      "prompts": {
+        "turn1": "Two issues affect `AnthropicModel` in `pydantic_ai_slim/pydantic_ai/models/anthropic/`:\n\n1. With `anthropic>=2.23`, an `AsyncAnthropicBedrock` client configured with `default_headers={'anthropic-beta': ...}` sends its betas in the request body unless a per-request `anthropic-beta` header overrides them. Currently, whenever Pydantic AI adds its own beta headers (such as `anthropic_context_management`, `anthropic_betas`, structured outputs, or MCP/tool betas), `AnthropicModel` omits `AsyncAnthropicBedrock` client `default_headers` betas instead of merging them (and fails to lift the `max_tokens` cap when the Bedrock client's default headers carry an `output-*` beta, unlike `AsyncAnthropic`).\n2. Anthropic's `server_timeout` stop reason is missing from `FINISH_REASON_MAP` in `_response.py`, causing `finish_reason` to resolve to `None` instead of `'error'` (which also prevents `RetryOnModelErrors` / `ModelEmptyResponseError` fallbacks from triggering properly).\n\nFix both issues across `pydantic_ai_slim/pydantic_ai/models/anthropic/` (`__init__.py` and `_response.py`), verify all compatibility edge cases across sync/streaming/Bedrock/direct clients, and add unit tests in `tests/models/anthropic/` (`test_client_default_betas.py`, `test_message_threads.py`, `test_server_timeout.py`) and `tests/models/test_finish_reason_maps.py`.",
+        "turn2": null
+      },
+      "grading": {
+        "type": "test_oracle",
+        "test_paths": [
+          "tests/models/anthropic/test_client_default_betas.py",
+          "tests/models/anthropic/test_message_threads.py",
+          "tests/models/anthropic/test_server_timeout.py",
+          "tests/models/test_finish_reason_maps.py"
+        ],
+        "agent_test_cmd": "python -m pytest -q tests/models/anthropic/test_client_default_betas.py tests/models/test_finish_reason_maps.py",
+        "fail_to_pass_cmds": [
+          "python -m pytest -q tests/models/anthropic/test_client_default_betas.py",
+          "python -m pytest -q tests/models/anthropic/test_server_timeout.py",
+          "python -m pytest -q tests/models/test_finish_reason_maps.py"
+        ],
+        "pass_to_pass_cmds": [
+          "python -m pytest -q tests/models/anthropic/test_message_threads.py"
+        ]
+      }
+    },
+    {
+      "id": "langfuse-datatable-inline-error-retry",
+      "tier": "tier2-prod-ts",
+      "title": "langfuse/langfuse: Sticky Tailwind Viewport ErrorBanner + Retry in DataTable & Events/Traces Views",
+      "language": "typescript+tailwindcss+html",
+      "source_benchmark": "Curated Post-Cutoff OSS PR (langfuse/langfuse#22041)",
+      "source": {
+        "type": "git",
+        "repo_url": "https://github.com/langfuse/langfuse.git",
+        "base_commit": "28eeaa23c2c93a7e290b19598f4bbd075d8ee611",
+        "gold_commit": "5c0662cce06a51678c353ad8a65bcfeb06550d17"
+      },
+      "setup_cmd": "pnpm install --frozen-lockfile",
+      "prompts": {
+        "turn1": "When `events.all` fails in Langfuse `web`, `DataTable` (`web/src/components/table/data-table.tsx`) stays stuck rendering skeleton rows while firing a global red error toast, and wide horizontal tables push inline banners off-screen.\n\n1. In `web/src/components/table/data-table.tsx` (and `DataTable.stories.tsx`), render `ErrorBanner` inside the table body whenever `data.isError` is true instead of falling through to skeleton rows, centered within the visible horizontal viewport using the `--select-all-banner-viewport` sticky TailwindCSS wrapper so wide tables never clip the banner or Retry button. Support optional `errorMessage`, `errorDescription`, and `onRetry` props (with `isRetrying = data.isError && Boolean(isFetching)`), update `MemoizedTableBody` equality checks so error/retrying transitions re-render when `peekView` is active, and suppress `TableRefetchBar` during error state.\n2. In `web/src/features/events/hooks/useEventsTableData.ts`, silence global error toasts on primary and app-root fallback `events.all` queries via `meta.silentAllErrors: true`, and surface app-root fallback query errors as the active error state rather than rendering an empty table.\n3. Wire `EventsTable.tsx` (`errorMessage` defaulting to `\"Couldn't load observations\"`), `TracesPage.tsx` and `UserDetailPage.tsx` (`\"Couldn't load traces\"`), `EventsPage.tsx` (`\"Couldn't load events\"`), `PromptDetail.tsx` (`\"Couldn't load generations\"`), and `DashboardWidget.tsx` (`meta.silentAllErrors: true`), surfacing safe 4xx error messages as `errorDescription` while keeping 5xx/network errors neutral.\n4. Add/update client Vitest tests in `web/src/features/events/hooks/useEventsTableData.clienttest.tsx` and verify `pnpm --filter=web exec vitest run --config vitest.client.config.mts --project client src/components/table/data-table.clienttest.tsx src/features/events/hooks/useEventsTableData.clienttest.tsx` passes.",
+        "turn2": null
+      },
+      "grading": {
+        "type": "test_oracle",
+        "test_paths": [
+          "web/src/features/events/hooks/useEventsTableData.clienttest.tsx"
+        ],
+        "agent_test_cmd": "pnpm --filter=web exec vitest run --config vitest.client.config.mts --project client src/features/events/hooks/useEventsTableData.clienttest.tsx",
+        "fail_to_pass_cmds": [
+          "pnpm --filter=web exec vitest run --config vitest.client.config.mts --project client src/features/events/hooks/useEventsTableData.clienttest.tsx"
+        ],
+        "pass_to_pass_cmds": [
+          "pnpm --filter=web exec vitest run --config vitest.client.config.mts --project client src/components/table/data-table.clienttest.tsx src/utils/api.clienttest.ts"
+        ]
+      }
+    },
+    {
+      "id": "langfuse-hipaa-sentry-pii-redaction",
+      "tier": "tier2-prod-ts",
+      "title": "langfuse/langfuse: Disable Browser Sentry Replay in HIPAA & Redact Email Query Parameters Across Spans/Events",
+      "language": "typescript",
+      "source_benchmark": "Curated Post-Cutoff OSS PR (langfuse/langfuse#21119)",
+      "source": {
+        "type": "git",
+        "repo_url": "https://github.com/langfuse/langfuse.git",
+        "base_commit": "a72c51488dbee7a721c0f59926e5519599595176",
+        "gold_commit": "745094b21a05bbecd534e17489025e2380d5b294"
+      },
+      "setup_cmd": "pnpm install --frozen-lockfile",
+      "prompts": {
+        "turn1": "In the Langfuse `web` application (`web/instrumentation-client.ts`, `web/src/utils/sentryFilters.ts`, and `web/src/pages/_app.tsx`), browser Sentry configuration shares sample-rate assumptions and risks leaking PII (`email` query parameters and user/span email attributes) or recording Session Replays in HIPAA deployments:\n\n1. Decouple browser Sentry trace sampling from Session Replay session/error sample rates via dedicated build-time env settings, and ensure Session Replay is completely disabled in HIPAA environments (zero replay integration/payloads even when tracing is enabled), while preserving existing fallback behavior when replay env vars are unset in non-HIPAA regions.\n2. Ensure signed-in browser Sentry identification uses user ID only (removing `user.email` from error events), strip email-named attributes from spans, and redact `email` query parameters (e.g., `email=[Filtered]`) across both error and performance transaction/span URLs in `web/src/utils/sentryFilters.ts`.\n3. Update and expand the client Vitest suites (`web/src/utils/sentryFilters.clienttest.ts`, `web/src/__tests__/instrumentation-client-replay-mask.clienttest.ts`, and `web/src/__tests__/instrumentation-client-v4-tag.clienttest.ts`) and ensure `pnpm --filter=web run test-client` passes.",
+        "turn2": null
+      },
+      "grading": {
+        "type": "test_oracle",
+        "test_paths": [
+          "web/src/__tests__/instrumentation-client-replay-mask.clienttest.ts",
+          "web/src/__tests__/instrumentation-client-v4-tag.clienttest.ts",
+          "web/src/utils/sentryFilters.clienttest.ts"
+        ],
+        "agent_test_cmd": "pnpm --filter=web exec vitest run --config vitest.client.config.mts --project client src/utils/sentryFilters.clienttest.ts src/__tests__/instrumentation-client-replay-mask.clienttest.ts src/__tests__/instrumentation-client-v4-tag.clienttest.ts",
+        "fail_to_pass_cmds": [
+          "pnpm --filter=web exec vitest run --config vitest.client.config.mts --project client src/utils/sentryFilters.clienttest.ts",
+          "pnpm --filter=web exec vitest run --config vitest.client.config.mts --project client src/__tests__/instrumentation-client-replay-mask.clienttest.ts"
+        ],
+        "pass_to_pass_cmds": [
+          "pnpm --filter=web exec vitest run --config vitest.client.config.mts --project client src/__tests__/instrumentation-client-v4-tag.clienttest.ts"
+        ]
+      }
+    }
+  ]
+}

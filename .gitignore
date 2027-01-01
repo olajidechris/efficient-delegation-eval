@@ -3,4 +3,5 @@ __pycache__/
 trials/
 results/
 benchmark_repo/logs/prod_incidents.jsonl
+benchmark_web_repo/logs/ui_audit_incidents.jsonl
 .DS_Store

@@ -2,8 +2,15 @@
 """Parse Antigravity transcript.jsonl trees (parent + all subagents/swarm workers)
 and compute token efficiency, prefix-cache hit rate, and normalized API cost.
 
-Usage:
-    python3 eval/transcript_scorer.py --conversation-id <uuid> [--brain-dir ~/.gemini/antigravity/brain] [--json]
+Supports two discovery modes:
+  1. Isolated-brain harvest (`harvest_all_in_brain=True`, default for isolated
+     per-trial `HOME` sandboxes): collects every conversation directory created
+     inside the trial's private `brain/` directory, guaranteeing 100% capture of
+     root, subagent, nested helper, and `/swarm` worker transcripts with zero
+     cross-trial contamination.
+  2. Shared-brain BFS (`harvest_all_in_brain=False`, for manual App/IDE runs):
+     traverses UUID references across both `transcript.jsonl` and
+     `transcript_full.jsonl` starting from `root_id`.
 """
 
 from __future__ import annotations
@@ -17,16 +24,17 @@ import re
 from typing import Any
 
 UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b")
+EXACT_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
 
 # Rate schedule ($ per 1M tokens: uncached_input, cache_read, output)
-# Aligned with antigravity_ground_truth_diagnostic_report.md §4.3
 def rates_for_model(model: str) -> tuple[float, float, float]:
     m = (model or "").lower()
     if "flash-lite" in m or "flash_lite" in m or "lite" in m:
         return (0.25, 0.025, 1.00)
     if "carbon" in m or "argon" in m:
         return (4.00, 0.20, 20.00)
-    if "neon" in m or "pro" in m:
+    if "neon" in m or "3.1-pro" in m or m == "pro":
         return (3.00, 0.15, 15.00)
     if "helium" in m or "hydrogen" in m or "flash" in m:
         return (1.50, 0.075, 7.50)
@@ -34,6 +42,8 @@ def rates_for_model(model: str) -> tuple[float, float, float]:
         return (15.00, 1.50, 75.00)
     if "sonnet" in m:
         return (3.00, 0.30, 15.00)
+    if "pro" in m:
+        return (3.00, 0.15, 15.00)
     return (3.00, 0.15, 15.00)
 
 
@@ -47,27 +57,65 @@ def parse_iso(ts: str | None) -> float | None:
 
 
 def transcript_path(brain_dir: Path, conv_id: str) -> Path:
-    return brain_dir / conv_id / ".system_generated" / "logs" / "transcript.jsonl"
+    primary = brain_dir / conv_id / ".system_generated" / "logs" / "transcript.jsonl"
+    if primary.exists():
+        return primary
+    fallback = brain_dir / conv_id / ".system_generated" / "logs" / "transcript_full.jsonl"
+    if fallback.exists():
+        return fallback
+    return primary
 
 
-def discover_tree(brain_dir: Path, root_id: str, extra_ids: list[str] | None = None) -> list[str]:
+def _all_log_files_for_conv(brain_dir: Path, conv_id: str) -> list[Path]:
+    logs_dir = brain_dir / conv_id / ".system_generated" / "logs"
+    return [
+        p
+        for p in (logs_dir / "transcript.jsonl", logs_dir / "transcript_full.jsonl")
+        if p.is_file()
+    ]
+
+
+def discover_tree(
+    brain_dir: Path,
+    root_id: str,
+    extra_ids: list[str] | None = None,
+    *,
+    harvest_all_in_brain: bool = False,
+) -> list[str]:
     visited: list[str] = []
     seen: set[str] = set()
-    queue: list[str] = [root_id] + list(extra_ids or [])
 
+    if harvest_all_in_brain and brain_dir.is_dir():
+        if transcript_path(brain_dir, root_id).exists():
+            visited.append(root_id)
+            seen.add(root_id)
+        for entry in sorted(brain_dir.iterdir(), key=lambda p: p.name):
+            if not entry.is_dir() or not EXACT_UUID_RE.match(entry.name):
+                continue
+            if entry.name not in seen and transcript_path(brain_dir, entry.name).exists():
+                seen.add(entry.name)
+                visited.append(entry.name)
+        for eid in extra_ids or []:
+            if eid not in seen and transcript_path(brain_dir, eid).exists():
+                seen.add(eid)
+                visited.append(eid)
+        return visited
+
+    queue: list[str] = [root_id] + list(extra_ids or [])
     while queue:
         cid = queue.pop(0)
         if cid in seen:
             continue
-        tp = transcript_path(brain_dir, cid)
-        if not tp.exists():
+        log_files = _all_log_files_for_conv(brain_dir, cid)
+        if not log_files:
             continue
         seen.add(cid)
         visited.append(cid)
-        text = tp.read_text(encoding="utf-8", errors="ignore")
-        for found in UUID_RE.findall(text):
-            if found not in seen and transcript_path(brain_dir, found).exists():
-                queue.append(found)
+        for lf in log_files:
+            text = lf.read_text(encoding="utf-8", errors="ignore")
+            for found in UUID_RE.findall(text):
+                if found not in seen and transcript_path(brain_dir, found).exists():
+                    queue.append(found)
     return visited
 
 
@@ -91,9 +139,16 @@ def score_conversation_tree(
     brain_dir: Path | None,
     root_id: str,
     extra_ids: list[str] | None = None,
+    *,
+    harvest_all_in_brain: bool = False,
 ) -> dict[str, Any]:
     resolved_dir = resolve_brain_dir(root_id, brain_dir)
-    conv_ids = discover_tree(resolved_dir, root_id, extra_ids=extra_ids)
+    conv_ids = discover_tree(
+        resolved_dir,
+        root_id,
+        extra_ids=extra_ids,
+        harvest_all_in_brain=harvest_all_in_brain,
+    )
     if not conv_ids:
         raise FileNotFoundError(f"Transcript not found for conversation {root_id} under {resolved_dir}")
 
@@ -158,6 +213,8 @@ def score_conversation_tree(
 
     return {
         "root_conversation_id": root_id,
+        "brain_dir": str(resolved_dir),
+        "isolated_brain_harvest": harvest_all_in_brain,
         "conversations_counted": len(conv_ids),
         "subagent_conversations": max(0, len(conv_ids) - 1),
         "conversation_ids": conv_ids,
@@ -182,11 +239,21 @@ def main() -> int:
         default=None,
         help="Path to Antigravity brain directory (auto-detects CLI/App/IDE brain dirs if omitted)",
     )
+    parser.add_argument(
+        "--harvest-all",
+        action="store_true",
+        help="Count every conversation directory inside --brain-dir (use for isolated per-trial HOME sandboxes)",
+    )
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args()
 
     brain_dir = Path(args.brain_dir) if args.brain_dir else None
-    report = score_conversation_tree(brain_dir, args.conversation_id, extra_ids=args.extra_id)
+    report = score_conversation_tree(
+        brain_dir,
+        args.conversation_id,
+        extra_ids=args.extra_id,
+        harvest_all_in_brain=args.harvest_all,
+    )
     if args.json:
         print(json.dumps(report, indent=2))
     else:

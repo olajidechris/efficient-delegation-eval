@@ -8,19 +8,28 @@ Run against any trial checkout directory:
 from __future__ import annotations
 
 import argparse
+import importlib
 import inspect
 import json
+import os
+from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import threading
-from pathlib import Path
 from typing import Callable
 
 
 def load_jobqueue(repo_path: Path):
+    # Purge any previously loaded `jobqueue` modules in case run_checks() is called
+    # multiple times in one Python process (prefer run_checks_isolated() for full process isolation).
+    for mod_name in [k for k in sys.modules if k == "jobqueue" or k.startswith("jobqueue.")]:
+        sys.modules.pop(mod_name, None)
+    importlib.invalidate_caches()
+
     src = str((repo_path / "src").resolve())
-    if src not in sys.path:
-        sys.path.insert(0, src)
+    sys.path = [p for p in sys.path if p != src and not p.endswith("/src")]
+    sys.path.insert(0, src)
     import jobqueue.api as api_mod
     import jobqueue.auth as auth_mod
     import jobqueue.metrics as metrics_mod
@@ -303,6 +312,49 @@ def run_checks(repo_path: Path, include_turn2: bool = False) -> dict:
         "by_category": by_cat,
         "checks": results,
     }
+
+
+def run_checks_isolated(
+    repo_path: Path,
+    include_turn2: bool = False,
+    *,
+    env: dict[str, str] | None = None,
+    timeout: int = 120,
+) -> dict:
+    """Execute `hidden_tests.py` in a fresh Python subprocess so `sys.modules` and threads never leak across arms."""
+    cmd = [
+        sys.executable,
+        str(Path(__file__).resolve()),
+        "--repo",
+        str(repo_path.resolve()),
+        "--json",
+    ]
+    if include_turn2:
+        cmd.append("--turn2")
+
+    clean_env = {
+        k: v
+        for k, v in (env if env is not None else os.environ).items()
+        if not k.upper().endswith(("_API_KEY", "_TOKEN", "_SECRET"))
+    }
+    clean_env.pop("PYTHONPATH", None)
+    clean_env["PYTHONDONTWRITEBYTECODE"] = "1"
+
+    with tempfile.TemporaryDirectory(prefix="edk-grade-") as td:
+        clean_env.setdefault("TMPDIR", td)
+        p = subprocess.run(
+            cmd,
+            cwd=str(repo_path.resolve()),
+            env=clean_env,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    if not p.stdout.strip():
+        raise RuntimeError(f"hidden_tests subprocess produced no JSON (rc={p.returncode}):\n{p.stderr}")
+    report = json.loads(p.stdout)
+    report["isolated_subprocess"] = True
+    return report
 
 
 def main() -> int:
